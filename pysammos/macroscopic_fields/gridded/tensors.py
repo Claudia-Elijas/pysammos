@@ -375,7 +375,7 @@ def kinetic_tensor_interpolation_polydisperse(weights, visibility, grid_indices,
                 interpolated_velocity = np.zeros(3, dtype=np.float64)
                 for j in range(3):
                     interpolated_velocity_j = Velocity_Field_g[j]
-                    for k in range(3):
+                    for k in range(GradV_g.shape[1]):
                         interpolated_velocity_j -=  GradV_g[j, k] * r_ri[k]  
                     interpolated_velocity[j] = interpolated_velocity_j
 
@@ -480,7 +480,7 @@ def kinetic_tensor_interpolation_monodisperse(weights, visibility, grid_indices,
             interpolated_velocity = np.zeros(3, dtype=np.float64)
             for j in range(3):
                 interpolated_velocity_j = Velocity_Field_g[j]
-                for k in range(3):
+                for k in range(GradV_g.shape[1]):
                     interpolated_velocity_j -= GradV_g[j, k] * r_ri[k] 
                 interpolated_velocity[j] = interpolated_velocity_j
             
