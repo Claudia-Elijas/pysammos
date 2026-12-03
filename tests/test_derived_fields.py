@@ -58,6 +58,7 @@ def analytic_fields(N, mode, PD=(4.0, 5.0, 6.0), tau=1.5, gamma=2.0, T0=0.3, rho
         "momentum_density": np.zeros(shape + (3,)),
         "kinetic_tensor": 0.25 * diag.copy(),
         "contact_tensor": 0.75 * diag + shear,
+        "boundary_force_density": np.zeros(shape + (3,)),
         "fluctuation_tensor": T0 * rho * eye.copy(),
         "d43": np.full(N, d),
         "d32": np.full(N, d),

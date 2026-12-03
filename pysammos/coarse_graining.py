@@ -21,6 +21,7 @@ from .macroscopic_fields.field_dependencies import get_fields_to_compute
 # import dispatcher
 from .data_read.dispatcher import dispatch_read
 from .data_read.dispatcher import dispatch_read_t0
+from .data_read.dispatcher import dispatch_read_walls
 # phase finding
 from .particle_phase.clustering import find_phases, plot_phases
 # weights
@@ -36,6 +37,7 @@ from .grid_generation import regular_cuboid
 # handle data
 from .data_handle.contacts.particle_mapper import map_contact_data
 from .data_handle.contacts.qualitycheck import duplicates
+from .data_handle.contacts import boundaries
 from .data_handle.particles.particle_stats import d50_calc 
 # coordination number
 from .data_handle.contacts.complete import coordination_number
@@ -105,9 +107,23 @@ class CoarseGraining:
         Factor to control the sampling rate for neighbor search. It is the factor that divides the first significant figure of the search space. Default is 1000.
         For a roubust benchmarking at different w/d ratios, use a higher value like 10'000. 
     velocity_gradient_method : str, optional
-        Method to calculate velocity gradient. It can be either "finite_difference" or "least_squares". Default is "finite_difference". The "finite_difference" method calculates the velocity gradient using finite difference approximations, while the "least_squares" method uses a least squares approach to fit a velocity gradient tensor to the velocity field. 
+        Method to calculate velocity gradient. It can be either "finite_difference" or "least_squares". Default is "finite_difference". The "finite_difference" method calculates the velocity gradient using finite difference approximations, while the "least_squares" method uses a least squares approach to fit a velocity gradient tensor to the velocity field.
+    walls_path : str or list of str, optional
+        Path(s) to the files of the contacts between the particles and the walls (one row per contact, see
+        :func:`pysammos.data_read.lammps.point_data.walls`), e.g. one file per LAMMPS fix wall/gran. Default is None (no walls).
+        With the key ``Fixed_Particle`` of ``DEM_keymap``, which flags fixed particles (e.g. a rough base), it sets the
+        boundaries of the flow (see :mod:`pysammos.data_handle.contacts.boundaries`): the boundaries carry no mass, their
+        contacts with the particles enter the contact stress and the boundary force density ``boundary_force_density``.
+    contact_search : str, optional
+        How the contacts are matched to the grid points: "centre", by the centre of the particle (within the cutoff c),
+        or "branch", by any point of the branch from the centre to the contact point (within c), so that the contact
+        stress takes every contact whose branch crosses the kernel support. Default is None: "branch" with boundaries
+        (needed for the momentum balance with the boundary force density to hold exactly), "centre" otherwise.
+    branch_integration_points : int, optional
+        Number of points of the trapezoidal integration of the kernel along the branch vectors (contact stress,
+        fabric tensor and contact moments). Default is 10.
 
-    
+
     """
     def __init__(self, 
                  particle_path:str, contacts_path:str, output_path:str,
@@ -124,7 +140,10 @@ class CoarseGraining:
                  vkthdf_output:bool = True,
                  h5_output:bool = True,
                  search_sampling_factor:int = 1000,
-                 velocity_gradient_method:str = "finite_difference"):
+                 velocity_gradient_method:str = "finite_difference",
+                 walls_path = None,
+                 contact_search:str = None,
+                 branch_integration_points:int = 10):
        
         # data info
         self.particle_path = particle_path
@@ -174,6 +193,21 @@ class CoarseGraining:
         self.search_sampling_factor = search_sampling_factor
         # interpolation method to calculate the velocity fluctuation  
         self.velocity_gradient_method = velocity_gradient_method # "finite_difference" or "least_squares"
+        # boundaries: walls and fixed particles
+        self.walls_path = walls_path
+        self.boundaries = walls_path is not None or DEM_keymap.get("Fixed_Particle") is not None
+        if self.boundaries and DEM_software != "lammps":
+            raise ValueError("Walls and fixed particles are only read from LAMMPS data for now.")
+        # contacts matched to the grid points by the particle centre or by any point of the branch
+        if contact_search is None:
+            contact_search = "branch" if self.boundaries else "centre"
+        if contact_search not in ("centre", "branch"):
+            raise ValueError("Invalid contact_search input in CoarseGraining class: choose from 'centre' or 'branch'.")
+        self.contact_search = contact_search
+        # number of integration points along the branch vectors
+        self.branch_integration_points = int(branch_integration_points)
+        if self.branch_integration_points < 2:
+            raise ValueError("branch_integration_points must be at least 2.")
 
     def data_sampling(self)-> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
@@ -457,15 +491,21 @@ class CoarseGraining:
             The volumes of the particles involved in contacts.
         PhaseArray_i : np.ndarray (M,)
             The phase array of the particles involved in contacts.
-        d_inContact_mean : float 
+        d_inContact_mean : float
             The mean distance of particles in contact.
- 
+        Boundary_i : np.ndarray (M,) or None
+            True for the contacts with a wall or a fixed particle; None without boundaries.
+            With boundaries, the particle data holds the flowing particles only, and the contact data
+            their contacts, boundary contacts included (see :func:`boundaries.add_boundaries`).
+
         """
         print("Loading data ... ")
-        # # Load particle data ==========================================================   
+        # # Load particle data ==========================================================
         particle_data, contact_data = dispatch_read(self.DEM_software, self.DEM_keymap, self.particle_path, self.contacts_path, time_of_timestep, self.t_pad)
-        Position, Global_ID, Velocity, Diameter, Density, Volume, Mass, Coordination_Number, bounds_t = particle_data
+        Position, Global_ID, Velocity, Diameter, Density, Volume, Mass, Coordination_Number, bounds_t, Fixed = particle_data
         Particle_i_og, Particle_j_og, F_ij_og, Contact_ij_og = contact_data
+        # phases of all particles: the phases are found for the flowing particles only
+        Phase_Array_all = self.Phase_Array if Fixed is None else boundaries.phases_of_all_particles(self.Phase_Array, Fixed)
         
         # Handle contact data
         check_particles_in_box(bounds_t, self.box_lo, self.box_hi, self.periodic, tolerance=getattr(self, "dmax", 0.0))
@@ -476,7 +516,7 @@ class CoarseGraining:
         Global_ID, Position, Diameter, Density, Volume, 
         Particle_i, Particle_j, F_ij, Contact_ij,
         ModelAxesRanges=Ranges_t, AxesPeriodicity=self.periodic, 
-        Return_Volume=True, Particle_Phase_Array_t=self.Phase_Array) 
+        Return_Volume=True, Particle_Phase_Array_t=Phase_Array_all)
         print("  Contact data loaded and mapped")
         # calculate coordination number
         if "coordination_number" in self.fields_to_compute:
@@ -490,10 +530,8 @@ class CoarseGraining:
         else:
             print("  Coordination number not required. Skipping its calculation.")
             Coordination_Number = None
-        # Flush or delete the of contact data
-        del Particle_i, Particle_j, F_ij, Contact_ij, Particle_i_og, Particle_j_og, F_ij_og, Contact_ij_og 
         # ================================================================================
-        return {
+        data = {
             # particle data
             "Position": Position,
             "Velocity": Velocity,
@@ -510,8 +548,21 @@ class CoarseGraining:
             "CenterToCenterVector_LL": CenterToCenterVector_LL_dup,
             "Volume_i": Volume_i,
             "PhaseArray_i": Phase_Array_i_t,
-            "d_inContact_mean": d_inContact_mean
-            } 
+            "d_inContact_mean": d_inContact_mean,
+            "Boundary_i": None
+            }
+        # boundaries: keep the flowing particles and their contacts, add the wall contacts
+        if self.boundaries:
+            walls = None
+            if self.walls_path is not None:
+                walls = dispatch_read_walls(self.DEM_software, self.DEM_keymap, self.walls_path, time_of_timestep, self.t_pad)
+            data = boundaries.add_boundaries(data, Global_ID, Particle_i, Particle_j, Fixed=Fixed, walls=walls,
+                                             ModelAxesRanges=Ranges_t, AxesPeriodicity=self.periodic,
+                                             Phase_Array_all=Phase_Array_all)
+            print(f"  Boundary contacts: {np.count_nonzero(data['Boundary_i'])}")
+        # Flush or delete the of contact data
+        del Particle_i, Particle_j, F_ij, Contact_ij, Particle_i_og, Particle_j_og, F_ij_og, Contact_ij_og
+        return data
 
     def _fields_single_time(self, data:dict) -> dict:
         """
@@ -543,9 +594,9 @@ class CoarseGraining:
         # 1. assign particles to grid nodes
         particle_to_grid_map = self._assign_particles_to_grid_nodes(data) ; print("... particles assigned to grid nodes")
         # 2. compute weights for particles and contacts
-        weights_particle, weights_integral = self._compute_weights(particle_to_grid_map, data); print("... weights computed")
+        weights_particle, weights_integral, weights_boundary = self._compute_weights(particle_to_grid_map, data); print("... weights computed")
         # 3. compute primary coarse-grained fields (+ velocity and its gradient, needed for the kinetic tensor)
-        primary, velocity_fields = self._compute_primary_fields(data, particle_to_grid_map, weights_particle, weights_integral)
+        primary, velocity_fields = self._compute_primary_fields(data, particle_to_grid_map, weights_particle, weights_integral, weights_boundary)
         # 4. compute derived fields and select those to export
         cg_fields = self._compute_derived_fields(primary, velocity_fields); print("... fields computed")
 
@@ -675,18 +726,22 @@ class CoarseGraining:
         if self.periodic.any():
             print(f"  Periodic axes: {', '.join(a for a, p in zip('xyz', self.periodic) if p)}")
  
-        def match(positions):
-            """Neighbours within c of every grid node, with periodic images; indices of original rows."""
+        def match(positions, cutoff):
+            """Neighbours within cutoff of every grid node, with periodic images; indices of original rows."""
             positions_ext, original = periodic_images(positions, self.box_lo, self.box_hi,
-                                                      self.periodic, self.c)
-            start_ind, ext_ind = particle_node_match(self.GridPoints, positions_ext, self.c)  # kd-tree function
+                                                      self.periodic, cutoff)
+            start_ind, ext_ind = particle_node_match(self.GridPoints, positions_ext, cutoff)  # kd-tree function
             r_ri, r_ri_dist = calc_displacement(self.GridPoints, positions_ext, start_ind, ext_ind)  # displacement to the (image) position
             return start_ind, original[ext_ind].astype(np.int32), r_ri, r_ri_dist
- 
+
         # particle data .........................................
-        grid_ind_p, part_ind_p, r_ri, r_ri_dist = match(data["Position"])
+        grid_ind_p, part_ind_p, r_ri, r_ri_dist = match(data["Position"], self.c)
         # contact data ...........................................
-        grid_ind_c, part_ind_c, r_ri_c, _ = match(data["Position_i"])
+        # by the particle centre (within c), or by any point of the branch (centre within c + the longest branch)
+        cutoff_c = self.c
+        if self.contact_search == "branch" and len(data["BranchVector_i"]) > 0:
+            cutoff_c = self.c + float(np.max(np.linalg.norm(data["BranchVector_i"], axis=1)))
+        grid_ind_c, part_ind_c, r_ri_c, _ = match(data["Position_i"], cutoff_c)
  
         return {
             "grid_ind_p": grid_ind_p,
@@ -698,7 +753,7 @@ class CoarseGraining:
             "r_ri_c": r_ri_c
         }
 
-    def _compute_weights(self, particle_map:dict, data:dict) -> Tuple[np.ndarray, np.ndarray]:
+    def _compute_weights(self, particle_map:dict, data:dict) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
 
         """
         Compute the weights for particles and contacts based on the specified weight function.
@@ -717,9 +772,12 @@ class CoarseGraining:
         W_p : np.ndarray, shape (N,)
             The weights for particles, where N is the number of particles.
         Wint_c : np.ndarray, shape (M,)
-            The integral of the weights for contacts, computed using trapezoidal integration, 
+            The integral of the weights for contacts, computed using trapezoidal integration,
             where M is the number of contacts.
-        
+        W_b : np.ndarray, shape (M,) or None
+            The weights at the contact points of the contacts with the boundaries (walls and fixed particles),
+            zero for the other contacts; None without boundaries.
+
         Notes
         -----
             This method uses the specified weight function (Gaussian, Lucy, or HeavySide) to compute
@@ -751,17 +809,24 @@ class CoarseGraining:
         hash_table_p, stepsize_p = make_hash_table(WeightFunc, self.c, sensitivity=self.search_sampling_factor)
         W_p = hash_table_search(particle_map["r_ri_dist"], hash_table_p, stepsize_p)
 
-        # Contact weights
-        s = integration_scalar(0, 1, 10)
+        # Contact weights, along the branch from the particle centre (s = 0) to the contact point (s = 1)
+        n_s = self.branch_integration_points
+        s = integration_scalar(0, 1, n_s)
         dist_along_branch = compute_dist_along_branch(particle_map["r_ri_c"], s, data["BranchVector_i"], particle_map["part_ind_c"])
         hash_table_c, stepsize_c = make_hash_table(WeightFunc, self.c, sensitivity=self.search_sampling_factor)
         W_c = hash_table_search(dist_along_branch, hash_table_c, stepsize_c)
-        Wint_c = trapezoidal_integration(0, 1, 10, W_c)
+        if self.contact_search == "branch":
+            W_c[dist_along_branch > self.c] = 0.0 # the hash table returns its last entry beyond the cutoff
+        Wint_c = trapezoidal_integration(0, 1, n_s, W_c)
 
+        # Boundary contact weights, at the contact point (s = 1) of the contacts with walls and fixed particles
+        W_b = None
+        if data.get("Boundary_i") is not None:
+            W_b = W_c[-1] * data["Boundary_i"][particle_map["part_ind_c"]]
 
-        return W_p, Wint_c
+        return W_p, Wint_c, W_b
 
-    def _compute_primary_fields(self, data:dict, g:dict, W_p:np.ndarray, Wint_c:np.ndarray) -> Tuple[dict, dict]:
+    def _compute_primary_fields(self, data:dict, g:dict, W_p:np.ndarray, Wint_c:np.ndarray, W_b:np.ndarray = None) -> Tuple[dict, dict]:
  
         """
         Compute the primary coarse-grained fields for a given time step that are specified in :func:`fields_to_compute`.
@@ -779,7 +844,10 @@ class CoarseGraining:
             The weights for particles, where N is the number of particles, computed in :func:`_compute_weights`.
         Wint_c : np.ndarray, shape (M,)
             The integral of the weights for contacts, where M is the number of contacts, computed in :func:`_compute_weights`.
- 
+        W_b : np.ndarray, shape (M,) or None
+            The weights at the contact points of the boundary contacts, computed in :func:`_compute_weights`;
+            None without boundaries (the boundary force density is then zero).
+
         Outputs
         -------
         primary_fields : dict
@@ -805,7 +873,7 @@ class CoarseGraining:
   
         # 2. Compute fields based on the fields to compute ..................................................................
         VolumeFraction_CG = DensityMixture_CG = MomentumDens_CG = Velocity_CG = VelocityBulk_CG = GradV_CG = None
-        KineticTensor_CG = FluctuationTensor_CG = ContactTensor_CG = None
+        KineticTensor_CG = FluctuationTensor_CG = ContactTensor_CG = BoundaryForce_CG = None
         d43_CG = d32_CG = CoordinationNumber_rattlers = FabricTensor_Monodisperse_CG = SFFMoments_CG = None
  
         # volume fraction
@@ -848,6 +916,13 @@ class CoarseGraining:
         if "contact_tensor" in self.fields_to_compute:
             ContactTensor_CG = dispatcher.tensor(Wint_c, part_ind_c, grid_ind_c, Force_i, BranchVector_i, None, PhaseArray_i, self.cg_calc_mode)
             print('  contact tensor done')
+
+        # boundary force density: force of the particles on the walls and fixed particles, at the contact points
+        if "boundary_force_density" in self.fields_to_compute:
+            if W_b is None: # no boundaries
+                W_b = np.zeros_like(Wint_c)
+            BoundaryForce_CG = dispatcher.vector(W_b, part_ind_c, grid_ind_c, -Force_i, None, PhaseArray_i, self.cg_calc_mode)
+            print('  boundary force density done')
  
         # Volume-weighted mean diameter, d43, and Sauter mean diameter, d32
         if "d43" in self.fields_to_compute:
@@ -887,6 +962,7 @@ class CoarseGraining:
             "coordination_number": CoordinationNumber_rattlers,
             "fabric_tensor": FabricTensor_Monodisperse_CG,
             "sff_moments": SFFMoments_CG,
+            "boundary_force_density": BoundaryForce_CG,
         }
         velocity_fields = {"velocity": Velocity_CG, "velocity_gradient": GradV_CG}
         return primary_fields, velocity_fields

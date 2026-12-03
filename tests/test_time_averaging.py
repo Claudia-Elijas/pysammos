@@ -37,6 +37,7 @@ def random_step(rng, mode, nan_nodes=()):
             "kinetic_tensor": sym(rng.normal(0, 10, (N, 3, 3))) + 50 * np.eye(3),
             "fluctuation_tensor": sym(rng.normal(0, 10, (N, 3, 3))) + 50 * np.eye(3),
             "contact_tensor": sym(rng.normal(0, 100, (N, 3, 3))) + 500 * np.eye(3),
+            "boundary_force_density": rng.normal(0, 100, (N, 3)),
         }
     else:
         phase = lambda shape, lo, hi: rng.uniform(lo, hi, (N, NPHASES) + shape)
@@ -48,6 +49,7 @@ def random_step(rng, mode, nan_nodes=()):
             "kinetic_tensor": with_bulk(sym(rng.normal(0, 5, (N, NPHASES, 3, 3))) + 25 * np.eye(3)),
             "fluctuation_tensor": with_bulk(sym(rng.normal(0, 5, (N, NPHASES, 3, 3))) + 25 * np.eye(3)),
             "contact_tensor": with_bulk(sym(rng.normal(0, 50, (N, NPHASES, 3, 3))) + 250 * np.eye(3)),
+            "boundary_force_density": with_bulk(rng.normal(0, 50, (N, NPHASES, 3))),
         }
     f["d43"] = rng.uniform(1e-3, 3e-3, N)
     f["d32"] = rng.uniform(1e-3, 3e-3, N)
@@ -236,7 +238,7 @@ def test_polydisperse_bulk_equals_sum_of_phases():
     steps = [random_step(rng, "Polydisperse") for _ in range(4)]
     mean = accumulate(steps).mean()
     for key in ("volume_fraction", "density_mixture", "momentum_density",
-                "kinetic_tensor", "contact_tensor", "fluctuation_tensor"):
+                "kinetic_tensor", "contact_tensor", "fluctuation_tensor", "boundary_force_density"):
         np.testing.assert_allclose(mean[key][:, 0], mean[key][:, 1:].sum(axis=1), rtol=1e-12, err_msg=key)
     v = derive(mean, "Polydisperse")["velocity"]
     rho = mean["density_mixture"]

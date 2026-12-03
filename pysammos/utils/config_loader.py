@@ -33,7 +33,7 @@ REQUIRED = [
 
 # Defaults of the optional entries, per section. None means "not given".
 DEFAULTS = {
-    "paths": {"output_path": "./PysammosCG/"},
+    "paths": {"output_path": "./PysammosCG/", "walls_path": None},  # walls_path: one path or a list [path1, path2]
     "timesteps": {"dt": 1},                      # tf: None -> same as t0 (one time step)
     "smoothing_function": {"type": "Lucy"},
     "flags": {"partialignore": True},
@@ -45,13 +45,17 @@ DEFAULTS = {
     },
     "simulation_box": {f"{a}_range": None for a in AXES},
     "output_options": {"vkthdf_output": True, "h5_output": True, "time_average": False, "export_primary_fields": True},
-    "advanced": {"velocity_gradient_method": None, "search_sampling_factor": None},  # None -> CoarseGraining default
+    "advanced": {"velocity_gradient_method": None, "search_sampling_factor": None,      # None -> CoarseGraining default
+                 "contact_search": None, "branch_integration_points": None},
 }
 
 # Entries of [key_mapping] read by the data readers; None (or missing) means "not in the data".
+# Boundaries: Fixed_Particle (particle data) flags the fixed particles; the Wall_* entries are the
+# columns of the wall contact files of [paths] walls_path.
 KEY_MAPPING_KEYS = ["Global_ID", "Particle_Position", "Particle_Velocity", "Particle_Diameter",
                     "Particle_Radius", "Particle_Density", "Particle_Volume", "Particle_Mass",
-                    "Coordination_Number", "Particle_i_ID", "Particle_j_ID", "Force_ij", "Contact_ij"]
+                    "Coordination_Number", "Particle_i_ID", "Particle_j_ID", "Force_ij", "Contact_ij",
+                    "Fixed_Particle", "Wall_Particle_ID", "Wall_Force", "Wall_Contact"]
 
 # Entries of [fields_to_export]; a missing entry is False (not exported).
 EXPORT_FLAGS = list(EXPORT_GROUPS) + ["granular_temperature_slices"]
@@ -228,6 +232,15 @@ def load_config(path_to_ini="config.ini") -> dict:
     factor = get(config, "advanced", "search_sampling_factor", int)
     if factor is not None:
         kwargs["search_sampling_factor"] = factor
+    walls_path = get(config, "paths", "walls_path")
+    if walls_path is not None:
+        kwargs["walls_path"] = parse_list_or_str(walls_path)
+    search = get(config, "advanced", "contact_search")
+    if search is not None:
+        kwargs["contact_search"] = search
+    n_branch = get(config, "advanced", "branch_integration_points", int)
+    if n_branch is not None:
+        kwargs["branch_integration_points"] = n_branch
 
     if not any(kwargs["fields_to_export"].values()):
         warnings.warn("No field is set to True in [fields_to_export]: nothing will be exported.", stacklevel=2)

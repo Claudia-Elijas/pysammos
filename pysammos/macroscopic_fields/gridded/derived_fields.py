@@ -37,7 +37,8 @@ PHASE_INDEPENDENT_FIELDS = ["d32", "d43", "coordination_number", "velocity_gradi
 #: Primary fields: the inputs of the derived fields, and the fields averaged in time.
 PRIMARY_FIELDS = ("volume_fraction", "density_mixture", "momentum_density",
                   "kinetic_tensor", "fluctuation_tensor", "contact_tensor",
-                  "d43", "d32", "coordination_number", "fabric_tensor", "sff_moments")
+                  "d43", "d32", "coordination_number", "fabric_tensor", "sff_moments",
+                  "boundary_force_density")
 
 #: Output keys written for each flag of ``fields_to_export``, in the order they are written.
 EXPORT_GROUPS = {
@@ -54,6 +55,8 @@ EXPORT_GROUPS = {
     "fluctuation_tensor": ["fluctuation_tensor", "fluctuation_weight"],
     "kinetic_tensor": ["kinetic_tensor"],
     "contact_tensor": ["contact_tensor"],
+    # force density of the particles on the walls and fixed particles (Weinhart et al. 2012, 2016)
+    "boundary_force_density": ["boundary_force_density"],
     "total_stress_tensor": ["total_stress_tensor_xy_dev", "total_stress_tensor_xy_dev_mag",
                             "total_stress_tensor_xyz", "total_stress_tensor_xyz_mag",
                             "total_stress_tensor_xyz_dev", "total_stress_tensor_xyz_dev_mag"],
