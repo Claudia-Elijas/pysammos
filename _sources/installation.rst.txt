@@ -21,6 +21,14 @@ There are several ways to install Pysammos, depending on your preferences and ne
 
         conda env create -f pysammos_env.yml
     
+    
+    Next, activate the new environment:
+
+    .. code-block:: bash
+
+        conda activate pysammos_env
+    
+
     And finally, install the package:
 
     .. code-block:: bash

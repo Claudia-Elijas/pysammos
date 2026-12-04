@@ -25,7 +25,7 @@ programme that can be ran on at the same time as other processes.
 - Processes MFIX-DEM simulation data 
 - Processes LAMMPS simulation data (v.1.1.0 and above)
 - Processes particle data of any shape and size distribution
-- Customisable coarse-graining mesh, accounting for periodic boundary conditions
+- Customisable coarse-graining mesh, accounting for periodic boundaries, and wall boundaries
 - Available time-averaged and instantaneous coarse-graining methods
 - Outputs continuum fields in vtkhdf format for Paraview visualisation and in h5 format for data analysis
 - Benchmarked against other open-source and commercial CG codes
@@ -92,7 +92,7 @@ This project has been developed with the contribution of the following collabora
 
 For any questions, suggestions or collaborations, please contact:
 
-- Lead developer: Claudia Elijas Parra (claudia.elijas.parra@gmail.com)
+- Lead developer: Claudia Elijas Parra (C.Elijas-Parra@sms.ed.ac.uk)
 
 - Supervisor: Dr. Eric C. P. Breard (eric.breard@ed.ac.uk)
 
