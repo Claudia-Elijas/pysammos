@@ -58,3 +58,39 @@ with the corresponding element in the particle ID array of the particle data
    :undoc-members:
    :show-inheritance:
 
+
+
+Boundaries module
+-----------------
+
+pysammos.data\_handle.contacts.boundaries module
+
+Coarse graining up to the boundaries of the flow (Weinhart et al. 2012, 2016): flat walls, given by
+the files of ``[paths] walls_path`` (one row per contact between a particle and a wall), and fixed
+particles, flagged by the column ``[key_mapping] Fixed_Particle`` of the particle data. For example,
+for LAMMPS data:
+
+.. code-block:: ini
+
+   [paths]
+   walls_path = [dump_walls/wall_floor., dump_walls/wall_sides.]
+
+   [key_mapping]
+   Fixed_Particle = v_fixed
+   Wall_Particle_ID = id
+   Wall_Force = [fx, fy, fz]
+   Wall_Contact = [cx, cy, cz]
+
+   [fields_to_export]
+   boundary_force_density = True
+
+   [advanced]
+   # defaults with boundaries
+   contact_search = branch
+   branch_integration_points = 10
+
+.. automodule:: pysammos.data_handle.contacts.boundaries
+   :members:
+   :undoc-members:
+   :show-inheritance:
+

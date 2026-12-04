@@ -98,6 +98,7 @@
 <span class="c1"># import dispatcher</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.data_read.dispatcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">dispatch_read</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.data_read.dispatcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">dispatch_read_t0</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.data_read.dispatcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">dispatch_read_walls</span>
 <span class="c1"># phase finding</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.particle_phase.clustering</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_phases</span><span class="p">,</span> <span class="n">plot_phases</span>
 <span class="c1"># weights</span>
@@ -113,6 +114,7 @@
 <span class="c1"># handle data</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.data_handle.contacts.particle_mapper</span><span class="w"> </span><span class="kn">import</span> <span class="n">map_contact_data</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.data_handle.contacts.qualitycheck</span><span class="w"> </span><span class="kn">import</span> <span class="n">duplicates</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.data_handle.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">boundaries</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.data_handle.particles.particle_stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">d50_calc</span> 
 <span class="c1"># coordination number</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.data_handle.contacts.complete</span><span class="w"> </span><span class="kn">import</span> <span class="n">coordination_number</span>
@@ -184,9 +186,23 @@
 <span class="sd">        Factor to control the sampling rate for neighbor search. It is the factor that divides the first significant figure of the search space. Default is 1000.</span>
 <span class="sd">        For a roubust benchmarking at different w/d ratios, use a higher value like 10'000. </span>
 <span class="sd">    velocity_gradient_method : str, optional</span>
-<span class="sd">        Method to calculate velocity gradient. It can be either "finite_difference" or "least_squares". Default is "finite_difference". The "finite_difference" method calculates the velocity gradient using finite difference approximations, while the "least_squares" method uses a least squares approach to fit a velocity gradient tensor to the velocity field. </span>
+<span class="sd">        Method to calculate velocity gradient. It can be either "finite_difference" or "least_squares". Default is "finite_difference". The "finite_difference" method calculates the velocity gradient using finite difference approximations, while the "least_squares" method uses a least squares approach to fit a velocity gradient tensor to the velocity field.</span>
+<span class="sd">    walls_path : str or list of str, optional</span>
+<span class="sd">        Path(s) to the files of the contacts between the particles and the walls (one row per contact, see</span>
+<span class="sd">        :func:`pysammos.data_read.lammps.point_data.walls`), e.g. one file per LAMMPS fix wall/gran. Default is None (no walls).</span>
+<span class="sd">        With the key ``Fixed_Particle`` of ``DEM_keymap``, which flags fixed particles (e.g. a rough base), it sets the</span>
+<span class="sd">        boundaries of the flow (see :mod:`pysammos.data_handle.contacts.boundaries`): the boundaries carry no mass, their</span>
+<span class="sd">        contacts with the particles enter the contact stress and the boundary force density ``boundary_force_density``.</span>
+<span class="sd">    contact_search : str, optional</span>
+<span class="sd">        How the contacts are matched to the grid points: "centre", by the centre of the particle (within the cutoff c),</span>
+<span class="sd">        or "branch", by any point of the branch from the centre to the contact point (within c), so that the contact</span>
+<span class="sd">        stress takes every contact whose branch crosses the kernel support. Default is None: "branch" with boundaries</span>
+<span class="sd">        (needed for the momentum balance with the boundary force density to hold exactly), "centre" otherwise.</span>
+<span class="sd">    branch_integration_points : int, optional</span>
+<span class="sd">        Number of points of the trapezoidal integration of the kernel along the branch vectors (contact stress,</span>
+<span class="sd">        fabric tensor and contact moments). Default is 10.</span>
 
-<span class="sd">    </span>
+
 <span class="sd">    """</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> 
                  <span class="n">particle_path</span><span class="p">:</span><span class="nb">str</span><span class="p">,</span> <span class="n">contacts_path</span><span class="p">:</span><span class="nb">str</span><span class="p">,</span> <span class="n">output_path</span><span class="p">:</span><span class="nb">str</span><span class="p">,</span>
@@ -203,7 +219,10 @@
                  <span class="n">vkthdf_output</span><span class="p">:</span><span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
                  <span class="n">h5_output</span><span class="p">:</span><span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
                  <span class="n">search_sampling_factor</span><span class="p">:</span><span class="nb">int</span> <span class="o">=</span> <span class="mi">1000</span><span class="p">,</span>
-                 <span class="n">velocity_gradient_method</span><span class="p">:</span><span class="nb">str</span> <span class="o">=</span> <span class="s2">"finite_difference"</span><span class="p">):</span>
+                 <span class="n">velocity_gradient_method</span><span class="p">:</span><span class="nb">str</span> <span class="o">=</span> <span class="s2">"finite_difference"</span><span class="p">,</span>
+                 <span class="n">walls_path</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                 <span class="n">contact_search</span><span class="p">:</span><span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                 <span class="n">branch_integration_points</span><span class="p">:</span><span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span><span class="p">):</span>
        
         <span class="c1"># data info</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">particle_path</span> <span class="o">=</span> <span class="n">particle_path</span>
@@ -253,6 +272,21 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">search_sampling_factor</span> <span class="o">=</span> <span class="n">search_sampling_factor</span>
         <span class="c1"># interpolation method to calculate the velocity fluctuation  </span>
         <span class="bp">self</span><span class="o">.</span><span class="n">velocity_gradient_method</span> <span class="o">=</span> <span class="n">velocity_gradient_method</span> <span class="c1"># "finite_difference" or "least_squares"</span>
+        <span class="c1"># boundaries: walls and fixed particles</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">walls_path</span> <span class="o">=</span> <span class="n">walls_path</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">boundaries</span> <span class="o">=</span> <span class="n">walls_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">DEM_keymap</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Fixed_Particle"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">boundaries</span> <span class="ow">and</span> <span class="n">DEM_software</span> <span class="o">!=</span> <span class="s2">"lammps"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Walls and fixed particles are only read from LAMMPS data for now."</span><span class="p">)</span>
+        <span class="c1"># contacts matched to the grid points by the particle centre or by any point of the branch</span>
+        <span class="k">if</span> <span class="n">contact_search</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">contact_search</span> <span class="o">=</span> <span class="s2">"branch"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">boundaries</span> <span class="k">else</span> <span class="s2">"centre"</span>
+        <span class="k">if</span> <span class="n">contact_search</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"centre"</span><span class="p">,</span> <span class="s2">"branch"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Invalid contact_search input in CoarseGraining class: choose from 'centre' or 'branch'."</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">contact_search</span> <span class="o">=</span> <span class="n">contact_search</span>
+        <span class="c1"># number of integration points along the branch vectors</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">branch_integration_points</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">branch_integration_points</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">branch_integration_points</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"branch_integration_points must be at least 2."</span><span class="p">)</span>
 
 <div class="viewcode-block" id="CoarseGraining.data_sampling">
 <a class="viewcode-back" href="../../pysammos.html#pysammos.coarse_graining.CoarseGraining.data_sampling">[docs]</a>
@@ -554,15 +588,21 @@
 <span class="sd">            The volumes of the particles involved in contacts.</span>
 <span class="sd">        PhaseArray_i : np.ndarray (M,)</span>
 <span class="sd">            The phase array of the particles involved in contacts.</span>
-<span class="sd">        d_inContact_mean : float </span>
+<span class="sd">        d_inContact_mean : float</span>
 <span class="sd">            The mean distance of particles in contact.</span>
-<span class="sd"> </span>
+<span class="sd">        Boundary_i : np.ndarray (M,) or None</span>
+<span class="sd">            True for the contacts with a wall or a fixed particle; None without boundaries.</span>
+<span class="sd">            With boundaries, the particle data holds the flowing particles only, and the contact data</span>
+<span class="sd">            their contacts, boundary contacts included (see :func:`boundaries.add_boundaries`).</span>
+
 <span class="sd">        """</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"Loading data ... "</span><span class="p">)</span>
-        <span class="c1"># # Load particle data ==========================================================   </span>
+        <span class="c1"># # Load particle data ==========================================================</span>
         <span class="n">particle_data</span><span class="p">,</span> <span class="n">contact_data</span> <span class="o">=</span> <span class="n">dispatch_read</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">DEM_software</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">DEM_keymap</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">particle_path</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">contacts_path</span><span class="p">,</span> <span class="n">time_of_timestep</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_pad</span><span class="p">)</span>
-        <span class="n">Position</span><span class="p">,</span> <span class="n">Global_ID</span><span class="p">,</span> <span class="n">Velocity</span><span class="p">,</span> <span class="n">Diameter</span><span class="p">,</span> <span class="n">Density</span><span class="p">,</span> <span class="n">Volume</span><span class="p">,</span> <span class="n">Mass</span><span class="p">,</span> <span class="n">Coordination_Number</span><span class="p">,</span> <span class="n">bounds_t</span> <span class="o">=</span> <span class="n">particle_data</span>
+        <span class="n">Position</span><span class="p">,</span> <span class="n">Global_ID</span><span class="p">,</span> <span class="n">Velocity</span><span class="p">,</span> <span class="n">Diameter</span><span class="p">,</span> <span class="n">Density</span><span class="p">,</span> <span class="n">Volume</span><span class="p">,</span> <span class="n">Mass</span><span class="p">,</span> <span class="n">Coordination_Number</span><span class="p">,</span> <span class="n">bounds_t</span><span class="p">,</span> <span class="n">Fixed</span> <span class="o">=</span> <span class="n">particle_data</span>
         <span class="n">Particle_i_og</span><span class="p">,</span> <span class="n">Particle_j_og</span><span class="p">,</span> <span class="n">F_ij_og</span><span class="p">,</span> <span class="n">Contact_ij_og</span> <span class="o">=</span> <span class="n">contact_data</span>
+        <span class="c1"># phases of all particles: the phases are found for the flowing particles only</span>
+        <span class="n">Phase_Array_all</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Phase_Array</span> <span class="k">if</span> <span class="n">Fixed</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">boundaries</span><span class="o">.</span><span class="n">phases_of_all_particles</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Phase_Array</span><span class="p">,</span> <span class="n">Fixed</span><span class="p">)</span>
         
         <span class="c1"># Handle contact data</span>
         <span class="n">check_particles_in_box</span><span class="p">(</span><span class="n">bounds_t</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">box_lo</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">box_hi</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">periodic</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"dmax"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span>
@@ -573,7 +613,7 @@
         <span class="n">Global_ID</span><span class="p">,</span> <span class="n">Position</span><span class="p">,</span> <span class="n">Diameter</span><span class="p">,</span> <span class="n">Density</span><span class="p">,</span> <span class="n">Volume</span><span class="p">,</span> 
         <span class="n">Particle_i</span><span class="p">,</span> <span class="n">Particle_j</span><span class="p">,</span> <span class="n">F_ij</span><span class="p">,</span> <span class="n">Contact_ij</span><span class="p">,</span>
         <span class="n">ModelAxesRanges</span><span class="o">=</span><span class="n">Ranges_t</span><span class="p">,</span> <span class="n">AxesPeriodicity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">periodic</span><span class="p">,</span> 
-        <span class="n">Return_Volume</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">Particle_Phase_Array_t</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">Phase_Array</span><span class="p">)</span> 
+        <span class="n">Return_Volume</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">Particle_Phase_Array_t</span><span class="o">=</span><span class="n">Phase_Array_all</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"  Contact data loaded and mapped"</span><span class="p">)</span>
         <span class="c1"># calculate coordination number</span>
         <span class="k">if</span> <span class="s2">"coordination_number"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields_to_compute</span><span class="p">:</span>
@@ -587,10 +627,8 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span><span class="s2">"  Coordination number not required. Skipping its calculation."</span><span class="p">)</span>
             <span class="n">Coordination_Number</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="c1"># Flush or delete the of contact data</span>
-        <span class="k">del</span> <span class="n">Particle_i</span><span class="p">,</span> <span class="n">Particle_j</span><span class="p">,</span> <span class="n">F_ij</span><span class="p">,</span> <span class="n">Contact_ij</span><span class="p">,</span> <span class="n">Particle_i_og</span><span class="p">,</span> <span class="n">Particle_j_og</span><span class="p">,</span> <span class="n">F_ij_og</span><span class="p">,</span> <span class="n">Contact_ij_og</span> 
         <span class="c1"># ================================================================================</span>
-        <span class="k">return</span> <span class="p">{</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="p">{</span>
             <span class="c1"># particle data</span>
             <span class="s2">"Position"</span><span class="p">:</span> <span class="n">Position</span><span class="p">,</span>
             <span class="s2">"Velocity"</span><span class="p">:</span> <span class="n">Velocity</span><span class="p">,</span>
@@ -607,8 +645,21 @@
             <span class="s2">"CenterToCenterVector_LL"</span><span class="p">:</span> <span class="n">CenterToCenterVector_LL_dup</span><span class="p">,</span>
             <span class="s2">"Volume_i"</span><span class="p">:</span> <span class="n">Volume_i</span><span class="p">,</span>
             <span class="s2">"PhaseArray_i"</span><span class="p">:</span> <span class="n">Phase_Array_i_t</span><span class="p">,</span>
-            <span class="s2">"d_inContact_mean"</span><span class="p">:</span> <span class="n">d_inContact_mean</span>
-            <span class="p">}</span> 
+            <span class="s2">"d_inContact_mean"</span><span class="p">:</span> <span class="n">d_inContact_mean</span><span class="p">,</span>
+            <span class="s2">"Boundary_i"</span><span class="p">:</span> <span class="kc">None</span>
+            <span class="p">}</span>
+        <span class="c1"># boundaries: keep the flowing particles and their contacts, add the wall contacts</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">boundaries</span><span class="p">:</span>
+            <span class="n">walls</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">walls_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">walls</span> <span class="o">=</span> <span class="n">dispatch_read_walls</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">DEM_software</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">DEM_keymap</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">walls_path</span><span class="p">,</span> <span class="n">time_of_timestep</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_pad</span><span class="p">)</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">boundaries</span><span class="o">.</span><span class="n">add_boundaries</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">Global_ID</span><span class="p">,</span> <span class="n">Particle_i</span><span class="p">,</span> <span class="n">Particle_j</span><span class="p">,</span> <span class="n">Fixed</span><span class="o">=</span><span class="n">Fixed</span><span class="p">,</span> <span class="n">walls</span><span class="o">=</span><span class="n">walls</span><span class="p">,</span>
+                                             <span class="n">ModelAxesRanges</span><span class="o">=</span><span class="n">Ranges_t</span><span class="p">,</span> <span class="n">AxesPeriodicity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">periodic</span><span class="p">,</span>
+                                             <span class="n">Phase_Array_all</span><span class="o">=</span><span class="n">Phase_Array_all</span><span class="p">)</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Boundary contacts: </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s1">'Boundary_i'</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="c1"># Flush or delete the of contact data</span>
+        <span class="k">del</span> <span class="n">Particle_i</span><span class="p">,</span> <span class="n">Particle_j</span><span class="p">,</span> <span class="n">F_ij</span><span class="p">,</span> <span class="n">Contact_ij</span><span class="p">,</span> <span class="n">Particle_i_og</span><span class="p">,</span> <span class="n">Particle_j_og</span><span class="p">,</span> <span class="n">F_ij_og</span><span class="p">,</span> <span class="n">Contact_ij_og</span>
+        <span class="k">return</span> <span class="n">data</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_fields_single_time</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span><span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -640,9 +691,9 @@
         <span class="c1"># 1. assign particles to grid nodes</span>
         <span class="n">particle_to_grid_map</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_assign_particles_to_grid_nodes</span><span class="p">(</span><span class="n">data</span><span class="p">)</span> <span class="p">;</span> <span class="nb">print</span><span class="p">(</span><span class="s2">"... particles assigned to grid nodes"</span><span class="p">)</span>
         <span class="c1"># 2. compute weights for particles and contacts</span>
-        <span class="n">weights_particle</span><span class="p">,</span> <span class="n">weights_integral</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute_weights</span><span class="p">(</span><span class="n">particle_to_grid_map</span><span class="p">,</span> <span class="n">data</span><span class="p">);</span> <span class="nb">print</span><span class="p">(</span><span class="s2">"... weights computed"</span><span class="p">)</span>
+        <span class="n">weights_particle</span><span class="p">,</span> <span class="n">weights_integral</span><span class="p">,</span> <span class="n">weights_boundary</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute_weights</span><span class="p">(</span><span class="n">particle_to_grid_map</span><span class="p">,</span> <span class="n">data</span><span class="p">);</span> <span class="nb">print</span><span class="p">(</span><span class="s2">"... weights computed"</span><span class="p">)</span>
         <span class="c1"># 3. compute primary coarse-grained fields (+ velocity and its gradient, needed for the kinetic tensor)</span>
-        <span class="n">primary</span><span class="p">,</span> <span class="n">velocity_fields</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute_primary_fields</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">particle_to_grid_map</span><span class="p">,</span> <span class="n">weights_particle</span><span class="p">,</span> <span class="n">weights_integral</span><span class="p">)</span>
+        <span class="n">primary</span><span class="p">,</span> <span class="n">velocity_fields</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute_primary_fields</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">particle_to_grid_map</span><span class="p">,</span> <span class="n">weights_particle</span><span class="p">,</span> <span class="n">weights_integral</span><span class="p">,</span> <span class="n">weights_boundary</span><span class="p">)</span>
         <span class="c1"># 4. compute derived fields and select those to export</span>
         <span class="n">cg_fields</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute_derived_fields</span><span class="p">(</span><span class="n">primary</span><span class="p">,</span> <span class="n">velocity_fields</span><span class="p">);</span> <span class="nb">print</span><span class="p">(</span><span class="s2">"... fields computed"</span><span class="p">)</span>
 
@@ -772,18 +823,22 @@
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">periodic</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Periodic axes: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">a</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="nb">zip</span><span class="p">(</span><span class="s1">'xyz'</span><span class="p">,</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">periodic</span><span class="p">)</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">p</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
  
-        <span class="k">def</span><span class="w"> </span><span class="nf">match</span><span class="p">(</span><span class="n">positions</span><span class="p">):</span>
-<span class="w">            </span><span class="sd">"""Neighbours within c of every grid node, with periodic images; indices of original rows."""</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">match</span><span class="p">(</span><span class="n">positions</span><span class="p">,</span> <span class="n">cutoff</span><span class="p">):</span>
+<span class="w">            </span><span class="sd">"""Neighbours within cutoff of every grid node, with periodic images; indices of original rows."""</span>
             <span class="n">positions_ext</span><span class="p">,</span> <span class="n">original</span> <span class="o">=</span> <span class="n">periodic_images</span><span class="p">(</span><span class="n">positions</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">box_lo</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">box_hi</span><span class="p">,</span>
-                                                      <span class="bp">self</span><span class="o">.</span><span class="n">periodic</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="p">)</span>
-            <span class="n">start_ind</span><span class="p">,</span> <span class="n">ext_ind</span> <span class="o">=</span> <span class="n">particle_node_match</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">GridPoints</span><span class="p">,</span> <span class="n">positions_ext</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="p">)</span>  <span class="c1"># kd-tree function</span>
+                                                      <span class="bp">self</span><span class="o">.</span><span class="n">periodic</span><span class="p">,</span> <span class="n">cutoff</span><span class="p">)</span>
+            <span class="n">start_ind</span><span class="p">,</span> <span class="n">ext_ind</span> <span class="o">=</span> <span class="n">particle_node_match</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">GridPoints</span><span class="p">,</span> <span class="n">positions_ext</span><span class="p">,</span> <span class="n">cutoff</span><span class="p">)</span>  <span class="c1"># kd-tree function</span>
             <span class="n">r_ri</span><span class="p">,</span> <span class="n">r_ri_dist</span> <span class="o">=</span> <span class="n">calc_displacement</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">GridPoints</span><span class="p">,</span> <span class="n">positions_ext</span><span class="p">,</span> <span class="n">start_ind</span><span class="p">,</span> <span class="n">ext_ind</span><span class="p">)</span>  <span class="c1"># displacement to the (image) position</span>
             <span class="k">return</span> <span class="n">start_ind</span><span class="p">,</span> <span class="n">original</span><span class="p">[</span><span class="n">ext_ind</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">int32</span><span class="p">),</span> <span class="n">r_ri</span><span class="p">,</span> <span class="n">r_ri_dist</span>
- 
+
         <span class="c1"># particle data .........................................</span>
-        <span class="n">grid_ind_p</span><span class="p">,</span> <span class="n">part_ind_p</span><span class="p">,</span> <span class="n">r_ri</span><span class="p">,</span> <span class="n">r_ri_dist</span> <span class="o">=</span> <span class="n">match</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"Position"</span><span class="p">])</span>
+        <span class="n">grid_ind_p</span><span class="p">,</span> <span class="n">part_ind_p</span><span class="p">,</span> <span class="n">r_ri</span><span class="p">,</span> <span class="n">r_ri_dist</span> <span class="o">=</span> <span class="n">match</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"Position"</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="p">)</span>
         <span class="c1"># contact data ...........................................</span>
-        <span class="n">grid_ind_c</span><span class="p">,</span> <span class="n">part_ind_c</span><span class="p">,</span> <span class="n">r_ri_c</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">match</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"Position_i"</span><span class="p">])</span>
+        <span class="c1"># by the particle centre (within c), or by any point of the branch (centre within c + the longest branch)</span>
+        <span class="n">cutoff_c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">contact_search</span> <span class="o">==</span> <span class="s2">"branch"</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"BranchVector_i"</span><span class="p">])</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">cutoff_c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span> <span class="o">+</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"BranchVector_i"</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)))</span>
+        <span class="n">grid_ind_c</span><span class="p">,</span> <span class="n">part_ind_c</span><span class="p">,</span> <span class="n">r_ri_c</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">match</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"Position_i"</span><span class="p">],</span> <span class="n">cutoff_c</span><span class="p">)</span>
  
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"grid_ind_p"</span><span class="p">:</span> <span class="n">grid_ind_p</span><span class="p">,</span>
@@ -795,7 +850,7 @@
             <span class="s2">"r_ri_c"</span><span class="p">:</span> <span class="n">r_ri_c</span>
         <span class="p">}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_compute_weights</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">particle_map</span><span class="p">:</span><span class="nb">dict</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span><span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_compute_weights</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">particle_map</span><span class="p">:</span><span class="nb">dict</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span><span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
 
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Compute the weights for particles and contacts based on the specified weight function.</span>
@@ -814,9 +869,12 @@
 <span class="sd">        W_p : np.ndarray, shape (N,)</span>
 <span class="sd">            The weights for particles, where N is the number of particles.</span>
 <span class="sd">        Wint_c : np.ndarray, shape (M,)</span>
-<span class="sd">            The integral of the weights for contacts, computed using trapezoidal integration, </span>
+<span class="sd">            The integral of the weights for contacts, computed using trapezoidal integration,</span>
 <span class="sd">            where M is the number of contacts.</span>
-<span class="sd">        </span>
+<span class="sd">        W_b : np.ndarray, shape (M,) or None</span>
+<span class="sd">            The weights at the contact points of the contacts with the boundaries (walls and fixed particles),</span>
+<span class="sd">            zero for the other contacts; None without boundaries.</span>
+
 <span class="sd">        Notes</span>
 <span class="sd">        -----</span>
 <span class="sd">            This method uses the specified weight function (Gaussian, Lucy, or HeavySide) to compute</span>
@@ -848,17 +906,24 @@
         <span class="n">hash_table_p</span><span class="p">,</span> <span class="n">stepsize_p</span> <span class="o">=</span> <span class="n">make_hash_table</span><span class="p">(</span><span class="n">WeightFunc</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="p">,</span> <span class="n">sensitivity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">search_sampling_factor</span><span class="p">)</span>
         <span class="n">W_p</span> <span class="o">=</span> <span class="n">hash_table_search</span><span class="p">(</span><span class="n">particle_map</span><span class="p">[</span><span class="s2">"r_ri_dist"</span><span class="p">],</span> <span class="n">hash_table_p</span><span class="p">,</span> <span class="n">stepsize_p</span><span class="p">)</span>
 
-        <span class="c1"># Contact weights</span>
-        <span class="n">s</span> <span class="o">=</span> <span class="n">integration_scalar</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+        <span class="c1"># Contact weights, along the branch from the particle centre (s = 0) to the contact point (s = 1)</span>
+        <span class="n">n_s</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">branch_integration_points</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="n">integration_scalar</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n_s</span><span class="p">)</span>
         <span class="n">dist_along_branch</span> <span class="o">=</span> <span class="n">compute_dist_along_branch</span><span class="p">(</span><span class="n">particle_map</span><span class="p">[</span><span class="s2">"r_ri_c"</span><span class="p">],</span> <span class="n">s</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="s2">"BranchVector_i"</span><span class="p">],</span> <span class="n">particle_map</span><span class="p">[</span><span class="s2">"part_ind_c"</span><span class="p">])</span>
         <span class="n">hash_table_c</span><span class="p">,</span> <span class="n">stepsize_c</span> <span class="o">=</span> <span class="n">make_hash_table</span><span class="p">(</span><span class="n">WeightFunc</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="p">,</span> <span class="n">sensitivity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">search_sampling_factor</span><span class="p">)</span>
         <span class="n">W_c</span> <span class="o">=</span> <span class="n">hash_table_search</span><span class="p">(</span><span class="n">dist_along_branch</span><span class="p">,</span> <span class="n">hash_table_c</span><span class="p">,</span> <span class="n">stepsize_c</span><span class="p">)</span>
-        <span class="n">Wint_c</span> <span class="o">=</span> <span class="n">trapezoidal_integration</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="n">W_c</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">contact_search</span> <span class="o">==</span> <span class="s2">"branch"</span><span class="p">:</span>
+            <span class="n">W_c</span><span class="p">[</span><span class="n">dist_along_branch</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span> <span class="c1"># the hash table returns its last entry beyond the cutoff</span>
+        <span class="n">Wint_c</span> <span class="o">=</span> <span class="n">trapezoidal_integration</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n_s</span><span class="p">,</span> <span class="n">W_c</span><span class="p">)</span>
 
+        <span class="c1"># Boundary contact weights, at the contact point (s = 1) of the contacts with walls and fixed particles</span>
+        <span class="n">W_b</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Boundary_i"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">W_b</span> <span class="o">=</span> <span class="n">W_c</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Boundary_i"</span><span class="p">][</span><span class="n">particle_map</span><span class="p">[</span><span class="s2">"part_ind_c"</span><span class="p">]]</span>
 
-        <span class="k">return</span> <span class="n">W_p</span><span class="p">,</span> <span class="n">Wint_c</span>
+        <span class="k">return</span> <span class="n">W_p</span><span class="p">,</span> <span class="n">Wint_c</span><span class="p">,</span> <span class="n">W_b</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_compute_primary_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span><span class="nb">dict</span><span class="p">,</span> <span class="n">g</span><span class="p">:</span><span class="nb">dict</span><span class="p">,</span> <span class="n">W_p</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">Wint_c</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_compute_primary_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span><span class="nb">dict</span><span class="p">,</span> <span class="n">g</span><span class="p">:</span><span class="nb">dict</span><span class="p">,</span> <span class="n">W_p</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">Wint_c</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">W_b</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]:</span>
 <span class="w"> </span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Compute the primary coarse-grained fields for a given time step that are specified in :func:`fields_to_compute`.</span>
@@ -876,7 +941,10 @@
 <span class="sd">            The weights for particles, where N is the number of particles, computed in :func:`_compute_weights`.</span>
 <span class="sd">        Wint_c : np.ndarray, shape (M,)</span>
 <span class="sd">            The integral of the weights for contacts, where M is the number of contacts, computed in :func:`_compute_weights`.</span>
-<span class="sd"> </span>
+<span class="sd">        W_b : np.ndarray, shape (M,) or None</span>
+<span class="sd">            The weights at the contact points of the boundary contacts, computed in :func:`_compute_weights`;</span>
+<span class="sd">            None without boundaries (the boundary force density is then zero).</span>
+
 <span class="sd">        Outputs</span>
 <span class="sd">        -------</span>
 <span class="sd">        primary_fields : dict</span>
@@ -902,7 +970,7 @@
   
         <span class="c1"># 2. Compute fields based on the fields to compute ..................................................................</span>
         <span class="n">VolumeFraction_CG</span> <span class="o">=</span> <span class="n">DensityMixture_CG</span> <span class="o">=</span> <span class="n">MomentumDens_CG</span> <span class="o">=</span> <span class="n">Velocity_CG</span> <span class="o">=</span> <span class="n">VelocityBulk_CG</span> <span class="o">=</span> <span class="n">GradV_CG</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="n">KineticTensor_CG</span> <span class="o">=</span> <span class="n">FluctuationTensor_CG</span> <span class="o">=</span> <span class="n">ContactTensor_CG</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">KineticTensor_CG</span> <span class="o">=</span> <span class="n">FluctuationTensor_CG</span> <span class="o">=</span> <span class="n">ContactTensor_CG</span> <span class="o">=</span> <span class="n">BoundaryForce_CG</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">d43_CG</span> <span class="o">=</span> <span class="n">d32_CG</span> <span class="o">=</span> <span class="n">CoordinationNumber_rattlers</span> <span class="o">=</span> <span class="n">FabricTensor_Monodisperse_CG</span> <span class="o">=</span> <span class="n">SFFMoments_CG</span> <span class="o">=</span> <span class="kc">None</span>
  
         <span class="c1"># volume fraction</span>
@@ -945,6 +1013,13 @@
         <span class="k">if</span> <span class="s2">"contact_tensor"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields_to_compute</span><span class="p">:</span>
             <span class="n">ContactTensor_CG</span> <span class="o">=</span> <span class="n">dispatcher</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">Wint_c</span><span class="p">,</span> <span class="n">part_ind_c</span><span class="p">,</span> <span class="n">grid_ind_c</span><span class="p">,</span> <span class="n">Force_i</span><span class="p">,</span> <span class="n">BranchVector_i</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">PhaseArray_i</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cg_calc_mode</span><span class="p">)</span>
             <span class="nb">print</span><span class="p">(</span><span class="s1">'  contact tensor done'</span><span class="p">)</span>
+
+        <span class="c1"># boundary force density: force of the particles on the walls and fixed particles, at the contact points</span>
+        <span class="k">if</span> <span class="s2">"boundary_force_density"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields_to_compute</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">W_b</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span> <span class="c1"># no boundaries</span>
+                <span class="n">W_b</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">Wint_c</span><span class="p">)</span>
+            <span class="n">BoundaryForce_CG</span> <span class="o">=</span> <span class="n">dispatcher</span><span class="o">.</span><span class="n">vector</span><span class="p">(</span><span class="n">W_b</span><span class="p">,</span> <span class="n">part_ind_c</span><span class="p">,</span> <span class="n">grid_ind_c</span><span class="p">,</span> <span class="o">-</span><span class="n">Force_i</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">PhaseArray_i</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cg_calc_mode</span><span class="p">)</span>
+            <span class="nb">print</span><span class="p">(</span><span class="s1">'  boundary force density done'</span><span class="p">)</span>
  
         <span class="c1"># Volume-weighted mean diameter, d43, and Sauter mean diameter, d32</span>
         <span class="k">if</span> <span class="s2">"d43"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields_to_compute</span><span class="p">:</span>
@@ -984,6 +1059,7 @@
             <span class="s2">"coordination_number"</span><span class="p">:</span> <span class="n">CoordinationNumber_rattlers</span><span class="p">,</span>
             <span class="s2">"fabric_tensor"</span><span class="p">:</span> <span class="n">FabricTensor_Monodisperse_CG</span><span class="p">,</span>
             <span class="s2">"sff_moments"</span><span class="p">:</span> <span class="n">SFFMoments_CG</span><span class="p">,</span>
+            <span class="s2">"boundary_force_density"</span><span class="p">:</span> <span class="n">BoundaryForce_CG</span><span class="p">,</span>
         <span class="p">}</span>
         <span class="n">velocity_fields</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"velocity"</span><span class="p">:</span> <span class="n">Velocity_CG</span><span class="p">,</span> <span class="s2">"velocity_gradient"</span><span class="p">:</span> <span class="n">GradV_CG</span><span class="p">}</span>
         <span class="k">return</span> <span class="n">primary_fields</span><span class="p">,</span> <span class="n">velocity_fields</span>

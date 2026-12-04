@@ -1,0 +1,330 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="english" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pysammos.data_handle.contacts.boundaries &mdash; pysammos 1.2.0  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/my_theme.css?v=7cf6b6ba" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=36fa149a"></script>
+      <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            pysammos
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../modules.html">Pysammos Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples.html">Tutorials and Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../benchmarks.html">Benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">pysammos</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">pysammos.data_handle.contacts.boundaries</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for pysammos.data_handle.contacts.boundaries</h1><div class="highlight"><pre>
+<span></span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">This module handles the contacts of the particles with the boundaries of the flow: flat walls and</span>
+<span class="sd">fixed particles (e.g. a rough base made of particles that do not move).</span>
+
+<span class="sd">Following Weinhart et al. (2012, Granular Matter 14, 289-294) and Weinhart et al. (2016, Powder</span>
+<span class="sd">Technology 293, 138-148), a boundary is not part of the coarse-grained material: it has no volume,</span>
+<span class="sd">mass or momentum, and no contact row of its own. Each contact between a flowing particle :math:`i`</span>
+<span class="sd">and a boundary :math:`w` (a wall, or a fixed particle) enters</span>
+
+<span class="sd">- the contact stress, through the branch from the centre of :math:`i` to the contact point</span>
+<span class="sd">  :math:`\mathbf{c}_{iw}`, with the force :math:`\mathbf{f}_{iw}` on :math:`i`. For a flat wall,</span>
+<span class="sd">  :math:`\mathbf{c}_{iw}` is the foot of the centre of :math:`i` on the wall;</span>
+<span class="sd">- the boundary force density, the force density that the particles exert on the boundaries,</span>
+
+<span class="sd">  .. math::</span>
+
+<span class="sd">     t_a(\mathbf{r}) = \sum_i \sum_w f_{wi,a} \, W(\mathbf{r} - \mathbf{c}_{iw}), \qquad</span>
+<span class="sd">     \mathbf{f}_{wi} = -\mathbf{f}_{iw}.</span>
+
+<span class="sd">With these two terms the momentum balance of the coarse-grained fields holds exactly:</span>
+
+<span class="sd">.. math::</span>
+
+<span class="sd">   b_a = -\partial_b \sigma^c_{ab} - t_a, \qquad</span>
+<span class="sd">   b_a(\mathbf{r}) = \sum_i \Big( \sum_j f_{ij,a} + \sum_w f_{iw,a} \Big) W(\mathbf{r} - \mathbf{r}_i),</span>
+
+<span class="sd">where :math:`\sigma^c_{ab} = \sum f_a \, l_b \int_0^1 W(\mathbf{r} - \mathbf{r}_i + s \, \mathbf{l}) \, ds`</span>
+<span class="sd">is the contact stress (the divergence acts on the branch index :math:`b`, with the branch vector</span>
+<span class="sd">:math:`\mathbf{l} = \mathbf{r}_i - \mathbf{c}`) and :math:`\mathbf{b}` the density of all the contact</span>
+<span class="sd">forces on the flowing particles. The identity is exact for the kernel integrated along the whole</span>
+<span class="sd">branch, so the contacts are searched by any point of their branch (``contact_search = branch``),</span>
+<span class="sd">and its accuracy is then set by the number of integration points along the branch</span>
+<span class="sd">(``branch_integration_points``) and by the resolution of the kernel table (``search_sampling_factor``).</span>
+
+<span class="sd">The contact rows of :func:`pysammos.data_handle.contacts.particle_mapper.map_contact_data` hold every</span>
+<span class="sd">contact twice, once for each particle. :func:`add_boundaries` keeps the rows of the flowing particles,</span>
+<span class="sd">flags those whose partner is a fixed particle, adds one row for each wall contact, and removes the</span>
+<span class="sd">fixed particles from the particle data.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span>
+
+<span class="c1">#: Particle arrays of the data dictionary of ``CoarseGraining._load_data`` (one entry per particle).</span>
+<span class="n">PARTICLE_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Position"</span><span class="p">,</span> <span class="s2">"Velocity"</span><span class="p">,</span> <span class="s2">"Diameter"</span><span class="p">,</span> <span class="s2">"Density"</span><span class="p">,</span> <span class="s2">"Volume"</span><span class="p">,</span> <span class="s2">"Mass"</span><span class="p">,</span> <span class="s2">"Coordination_Number"</span><span class="p">)</span>
+
+<span class="c1">#: Contact arrays of the data dictionary of ``CoarseGraining._load_data`` (one entry per contact row).</span>
+<span class="n">CONTACT_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Position_i"</span><span class="p">,</span> <span class="s2">"Force_i"</span><span class="p">,</span> <span class="s2">"BranchVector_i"</span><span class="p">,</span> <span class="s2">"CenterToCenterVector_LL"</span><span class="p">,</span> <span class="s2">"Volume_i"</span><span class="p">,</span> <span class="s2">"PhaseArray_i"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="particle_index">
+<a class="viewcode-back" href="../../../../pysammos.data_handle.contacts.html#pysammos.data_handle.contacts.boundaries.particle_index">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">particle_index</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">IDs</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span><span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Index of each ID in the sorted particle IDs.</span>
+
+<span class="sd">    Inputs</span>
+<span class="sd">    ------</span>
+<span class="sd">    Global_ID : np.ndarray, shape (N,)</span>
+<span class="sd">        The particle IDs, sorted.</span>
+<span class="sd">    IDs : np.ndarray, shape (M,)</span>
+<span class="sd">        The IDs to find.</span>
+<span class="sd">    what : str</span>
+<span class="sd">        What the IDs are, for the error message.</span>
+
+<span class="sd">    Outputs</span>
+<span class="sd">    -------</span>
+<span class="sd">    np.ndarray, shape (M,)</span>
+<span class="sd">        The index of each ID in ``Global_ID``. A ValueError is raised if an ID is not found.</span>
+<span class="sd">    """</span>
+    <span class="n">ind</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">,</span> <span class="n">IDs</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">array_equal</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">[</span><span class="n">ind</span><span class="p">],</span> <span class="n">IDs</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Some </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> refer to particles that are not in the particle data."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">ind</span></div>
+
+
+
+<div class="viewcode-block" id="phases_of_all_particles">
+<a class="viewcode-back" href="../../../../pysammos.data_handle.contacts.html#pysammos.data_handle.contacts.boundaries.phases_of_all_particles">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">phases_of_all_particles</span><span class="p">(</span><span class="n">Phase_Array</span><span class="p">:</span><span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">],</span> <span class="n">Fixed</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Phase array of all particles (flowing and fixed), from the phase array of the flowing particles.</span>
+<span class="sd">    The fixed particles get phase 0; their contact rows are removed by :func:`add_boundaries`.</span>
+
+<span class="sd">    Inputs</span>
+<span class="sd">    ------</span>
+<span class="sd">    Phase_Array : np.ndarray or None, shape (N_flowing,)</span>
+<span class="sd">        The phases of the flowing particles, sorted by ID. None in the monodisperse mode.</span>
+<span class="sd">    Fixed : np.ndarray, shape (N,)</span>
+<span class="sd">        True for the fixed particles, sorted by ID.</span>
+
+<span class="sd">    Outputs</span>
+<span class="sd">    -------</span>
+<span class="sd">    np.ndarray or None, shape (N,)</span>
+<span class="sd">        The phases of all particles, sorted by ID.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">Phase_Array</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">Phase_All</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">Fixed</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">Phase_Array</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+    <span class="n">Phase_All</span><span class="p">[</span><span class="o">~</span><span class="n">Fixed</span><span class="p">]</span> <span class="o">=</span> <span class="n">Phase_Array</span>
+    <span class="k">return</span> <span class="n">Phase_All</span></div>
+
+
+
+<div class="viewcode-block" id="wall_branch_vectors">
+<a class="viewcode-back" href="../../../../pysammos.data_handle.contacts.html#pysammos.data_handle.contacts.boundaries.wall_branch_vectors">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">wall_branch_vectors</span><span class="p">(</span><span class="n">Position_w</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">Wall_Contact</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+                        <span class="n">L</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">periodic</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Branch vectors of the wall contacts, from the contact point to the centre of the particle,</span>
+<span class="sd">    with the nearest image on the periodic axes.</span>
+
+<span class="sd">    Inputs</span>
+<span class="sd">    ------</span>
+<span class="sd">    Position_w : np.ndarray, shape (M, 3)</span>
+<span class="sd">        The centres of the particles in contact with a wall.</span>
+<span class="sd">    Wall_Contact : np.ndarray, shape (M, 3)</span>
+<span class="sd">        The contact points on the walls.</span>
+<span class="sd">    L : np.ndarray, shape (3,)</span>
+<span class="sd">        The length of the periodic axes.</span>
+<span class="sd">    periodic : np.ndarray, shape (3,)</span>
+<span class="sd">        True for the periodic axes.</span>
+
+<span class="sd">    Outputs</span>
+<span class="sd">    -------</span>
+<span class="sd">    np.ndarray, shape (M, 3), float32</span>
+<span class="sd">        The branch vectors (particle centre minus contact point), as in</span>
+<span class="sd">        :func:`pysammos.data_handle.contacts.complete.branch_vectors.from_contacts`.</span>
+<span class="sd">    """</span>
+    <span class="n">BV</span> <span class="o">=</span> <span class="n">Position_w</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span> <span class="o">-</span> <span class="n">Wall_Contact</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">L</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">periodic</span><span class="p">[</span><span class="n">i</span><span class="p">]:</span>
+            <span class="n">BV</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">BV</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">L</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">BV</span><span class="p">[:,</span> <span class="n">i</span><span class="p">]</span> <span class="o">/</span> <span class="n">L</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>  <span class="c1"># Periodic correction</span>
+    <span class="k">return</span> <span class="n">BV</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="add_boundaries">
+<a class="viewcode-back" href="../../../../pysammos.data_handle.contacts.html#pysammos.data_handle.contacts.boundaries.add_boundaries">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">add_boundaries</span><span class="p">(</span><span class="n">data</span><span class="p">:</span><span class="nb">dict</span><span class="p">,</span> <span class="n">Global_ID</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">Particle_i</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">Particle_j</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+                   <span class="n">Fixed</span><span class="p">:</span><span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                   <span class="n">walls</span><span class="p">:</span><span class="n">Optional</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                   <span class="n">ModelAxesRanges</span><span class="p">:</span><span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">AxesPeriodicity</span><span class="p">:</span><span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                   <span class="n">Phase_Array_all</span><span class="p">:</span><span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Turn the particle and contact data of all particles into the data of the flowing particles</span>
+<span class="sd">    and of their contacts, boundary contacts included.</span>
+
+<span class="sd">    Inputs</span>
+<span class="sd">    ------</span>
+<span class="sd">    data : dict</span>
+<span class="sd">        The data dictionary of ``CoarseGraining._load_data``, for all particles (flowing and fixed),</span>
+<span class="sd">        with the contact rows of :func:`map_contact_data` (contacts (i, j) followed by (j, i)).</span>
+<span class="sd">    Global_ID : np.ndarray, shape (N,)</span>
+<span class="sd">        The particle IDs, sorted.</span>
+<span class="sd">    Particle_i, Particle_j : np.ndarray, shape (Nc,)</span>
+<span class="sd">        The IDs of the two particles of each contact, as passed to :func:`map_contact_data`.</span>
+<span class="sd">    Fixed : np.ndarray or None, shape (N,)</span>
+<span class="sd">        True for the fixed particles, sorted by ID. None if there are no fixed particles.</span>
+<span class="sd">    walls : tuple or None</span>
+<span class="sd">        ``(Wall_Particle_ID, Wall_Force, Wall_Contact)``: for each wall contact, the ID of the particle,</span>
+<span class="sd">        the force of the wall on the particle, shape (Nw, 3), and the contact point, shape (Nw, 3).</span>
+<span class="sd">        None if there are no walls.</span>
+<span class="sd">    ModelAxesRanges : np.ndarray, shape (3,)</span>
+<span class="sd">        The length of the periodic axes.</span>
+<span class="sd">    AxesPeriodicity : np.ndarray, shape (3,)</span>
+<span class="sd">        True for the periodic axes.</span>
+<span class="sd">    Phase_Array_all : np.ndarray or None, shape (N,)</span>
+<span class="sd">        The phases of all particles, sorted by ID (see :func:`phases_of_all_particles`).</span>
+
+<span class="sd">    Outputs</span>
+<span class="sd">    -------</span>
+<span class="sd">    data : dict</span>
+<span class="sd">        The same dictionary, where</span>
+
+<span class="sd">        - the particle arrays (:data:`PARTICLE_KEYS`) hold the flowing particles only;</span>
+<span class="sd">        - the contact arrays (:data:`CONTACT_KEYS`) hold the contact rows of the flowing particles:</span>
+<span class="sd">          their contacts with flowing particles, with fixed particles and with the walls.</span>
+<span class="sd">          The centre-to-centre vector of a wall contact is twice its branch vector (the vector from</span>
+<span class="sd">          the mirror image of the particle in the wall);</span>
+<span class="sd">        - ``Boundary_i``, shape (M,), bool, is True for the rows of the contacts with a fixed particle or a wall.</span>
+<span class="sd">    """</span>
+    <span class="n">N</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">)</span>
+    <span class="n">Fixed</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span> <span class="k">if</span> <span class="n">Fixed</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">Fixed</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+
+    <span class="c1"># particle on which each contact row acts, and its partner</span>
+    <span class="n">ind_i</span> <span class="o">=</span> <span class="n">particle_index</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">,</span> <span class="n">Particle_i</span><span class="p">,</span> <span class="s2">"contacts"</span><span class="p">)</span>
+    <span class="n">ind_j</span> <span class="o">=</span> <span class="n">particle_index</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">,</span> <span class="n">Particle_j</span><span class="p">,</span> <span class="s2">"contacts"</span><span class="p">)</span>
+    <span class="n">owner</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">ind_i</span><span class="p">,</span> <span class="n">ind_j</span><span class="p">))</span>
+    <span class="n">partner</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">ind_j</span><span class="p">,</span> <span class="n">ind_i</span><span class="p">))</span>
+    <span class="n">Boundary_i</span> <span class="o">=</span> <span class="n">Fixed</span><span class="p">[</span><span class="n">partner</span><span class="p">]</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">data</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">CONTACT_KEYS</span><span class="p">}</span>
+
+    <span class="c1"># one row per wall contact, acting on the particle</span>
+    <span class="k">if</span> <span class="n">walls</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">Wall_Particle_ID</span><span class="p">,</span> <span class="n">Wall_Force</span><span class="p">,</span> <span class="n">Wall_Contact</span> <span class="o">=</span> <span class="n">walls</span>
+        <span class="n">owner_w</span> <span class="o">=</span> <span class="n">particle_index</span><span class="p">(</span><span class="n">Global_ID</span><span class="p">,</span> <span class="n">Wall_Particle_ID</span><span class="p">,</span> <span class="s2">"wall contacts"</span><span class="p">)</span>
+        <span class="n">BranchVector_w</span> <span class="o">=</span> <span class="n">wall_branch_vectors</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"Position"</span><span class="p">][</span><span class="n">owner_w</span><span class="p">],</span> <span class="n">Wall_Contact</span><span class="p">,</span> <span class="n">ModelAxesRanges</span><span class="p">,</span> <span class="n">AxesPeriodicity</span><span class="p">)</span>
+        <span class="n">wall_rows</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"Position_i"</span><span class="p">:</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Position"</span><span class="p">][</span><span class="n">owner_w</span><span class="p">],</span>
+            <span class="s2">"Force_i"</span><span class="p">:</span> <span class="n">Wall_Force</span><span class="p">,</span>
+            <span class="s2">"BranchVector_i"</span><span class="p">:</span> <span class="n">BranchVector_w</span><span class="p">,</span>
+            <span class="s2">"CenterToCenterVector_LL"</span><span class="p">:</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">BranchVector_w</span><span class="p">,</span>
+            <span class="s2">"Volume_i"</span><span class="p">:</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Volume"</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Volume"</span><span class="p">][</span><span class="n">owner_w</span><span class="p">],</span>
+            <span class="s2">"PhaseArray_i"</span><span class="p">:</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">Phase_Array_all</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">Phase_Array_all</span><span class="p">[</span><span class="n">owner_w</span><span class="p">],</span>
+        <span class="p">}</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">CONTACT_KEYS</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="n">wall_rows</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">dtype</span><span class="p">)))</span>
+        <span class="n">owner</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">owner</span><span class="p">,</span> <span class="n">owner_w</span><span class="p">))</span>
+        <span class="n">Boundary_i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">Boundary_i</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">owner_w</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)))</span>
+
+    <span class="c1"># keep the rows acting on flowing particles, and the flowing particles</span>
+    <span class="n">keep</span> <span class="o">=</span> <span class="o">~</span><span class="n">Fixed</span><span class="p">[</span><span class="n">owner</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">CONTACT_KEYS</span><span class="p">:</span>
+        <span class="n">data</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">ascontiguousarray</span><span class="p">(</span><span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="n">keep</span><span class="p">])</span>
+    <span class="n">data</span><span class="p">[</span><span class="s2">"Boundary_i"</span><span class="p">]</span> <span class="o">=</span> <span class="n">Boundary_i</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span>
+    <span class="n">flowing</span> <span class="o">=</span> <span class="o">~</span><span class="n">Fixed</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">PARTICLE_KEYS</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">data</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">data</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ascontiguousarray</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="n">flowing</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">data</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2025, Claudia Elijas-Parra.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
