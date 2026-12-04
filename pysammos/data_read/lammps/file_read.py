@@ -49,7 +49,10 @@ def read_dump(path, type="particles"):
 
     # Atom data
     atoms_start = item_map[expected_items[3]] + 1
-    data = np.genfromtxt(lines[atoms_start:atoms_start + n_atoms], dtype=float)
+    if n_atoms == 0: # e.g. no particle touching a wall
+        data = np.empty((0, len(headers)))
+    else:
+        data = np.genfromtxt(lines[atoms_start:atoms_start + n_atoms], dtype=float).reshape(-1, len(headers)) # 2D also for one row
 
     # Create DataFrame
     df = pd.DataFrame(data, columns=headers)

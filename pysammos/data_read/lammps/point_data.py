@@ -3,6 +3,8 @@ This module contains functions for reading and processing point data from LAMMPS
 The main functions provided in this module are:
     1. :func:`particles`: Extracts particle properties such as global ID, position, velocity, diameter, density, volume, mass, and coordination number from the input data.
     2. :func:`contacts`: Extracts contact information such as particle IDs involved in contacts, contact forces, and contact points from the input data.
+    3. :func:`fixed_particles`: Flags the fixed particles (e.g. a rough base), which are part of the boundaries.
+    4. :func:`walls`: Extracts the contacts of the particles with the walls: particle ID, force of the wall on the particle, and contact point.
 """
 import numpy as np
 from .utils import _check_fields
@@ -167,3 +169,63 @@ def contacts(data, id1_string, id2_string, force_string, contact_point_string):
         Contact_ij = None
 
     return Particle_i_ID, Particle_j_ID, Force_ij, Contact_ij
+
+
+def fixed_particles(data, Global_ID_string, Fixed_string):
+    '''
+    Flags the fixed particles, sorted by global ID as in :func:`particles`.
+
+    Inputs
+    ------
+    data: pandas DataFrame containing the particle data.
+    Global_ID_string: string, name of the column containing the global ID of the particles
+    Fixed_string: string or None, name of the column that is non-zero for the fixed particles
+                  (e.g. LAMMPS: variable fixed atom "type == 2", dumped as v_fixed)
+
+    Outputs
+    -------
+    Fixed: numpy array of shape (n_particles,), True for the fixed particles, or None if Fixed_string is None
+    '''
+    if Fixed_string is None:
+        return None
+    _check_fields(data, required_fields={'Global_ID': Global_ID_string, 'Fixed_Particle': Fixed_string}, optional_fields={})
+    data = data.sort_values(by=Global_ID_string) # same order as the particle data
+    return data[Fixed_string].values != 0
+
+
+def walls(data, id_string, force_string, contact_point_string):
+    '''
+    Extracts the contacts of the particles with the walls, one row per contact.
+    With LAMMPS, the keyword "contacts" of fix wall/gran gives them as a per-atom array
+    (columns 2-4: force of the wall on the particle, columns 5-7: contact point), which can be
+    dumped for the particles in contact only, e.g.
+
+        fix floor all wall/gran hooke/history ... yplane 0.0 NULL contacts
+        dump wf all custom 1000 wall_floor.*.dump id f_floor[2] f_floor[3] f_floor[4] f_floor[5] f_floor[6] f_floor[7]
+        dump_modify wf thresh f_floor[1] > 0
+
+    Inputs
+    ------
+    data: pandas DataFrame containing the wall contact data.
+    id_string: string, name of the column containing the ID of the particle in contact with the wall
+    force_string: list of strings, names of the columns containing the force of the wall on the particle (e.g. [fx, fy, fz])
+    contact_point_string: list of strings, names of the columns containing the contact point (e.g. [cx, cy, cz])
+
+    Outputs
+    -------
+    Wall_Particle_ID: numpy array of shape (n_contacts,), containing the ID of the particle of each wall contact
+    Wall_Force: numpy array of shape (n_contacts, 3), containing the force of the wall on the particle
+    Wall_Contact: numpy array of shape (n_contacts, 3), containing the contact point on the wall
+    '''
+    for name, s in (('Wall_Particle_ID', id_string), ('Wall_Force', force_string), ('Wall_Contact', contact_point_string)):
+        if s is None:
+            raise ValueError(f" >>> ERROR: '{name}' is required in [key_mapping] to read the wall contacts.")
+    _check_fields(data,
+    required_fields = {'Wall_Particle_ID': id_string,
+                       'Wall_Force':       force_string,
+                       'Wall_Contact':     contact_point_string},
+    optional_fields = {})
+    Wall_Particle_ID = data[id_string].values.astype(np.int32)
+    Wall_Force = np.array([data[col].values for col in force_string]).T.astype(np.float32).reshape(-1, 3)
+    Wall_Contact = np.array([data[col].values for col in contact_point_string]).T.astype(np.float32).reshape(-1, 3)
+    return Wall_Particle_ID, Wall_Force, Wall_Contact
