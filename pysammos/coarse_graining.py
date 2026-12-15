@@ -111,7 +111,7 @@ class CoarseGraining:
     walls_path : str or list of str, optional
         Path(s) to the files of the contacts between the particles and the walls (one row per contact, see
         :func:`pysammos.data_read.lammps.point_data.walls`), e.g. one file per LAMMPS fix wall/gran. Default is None (no walls).
-        With the key ``Fixed_Particle`` of ``DEM_keymap``, which flags fixed particles (e.g. a rough base), it sets the
+        With the key ``Fixed_Particle`` of ``DEM_keymap``, which flags fixed particles (e.g. a rough base; LAMMPS and MFiX), it sets the
         boundaries of the flow (see :mod:`pysammos.data_handle.contacts.boundaries`): the boundaries carry no mass, their
         contacts with the particles enter the contact stress and the boundary force density ``boundary_force_density``.
     contact_search : str, optional
@@ -196,8 +196,8 @@ class CoarseGraining:
         # boundaries: walls and fixed particles
         self.walls_path = walls_path
         self.boundaries = walls_path is not None or DEM_keymap.get("Fixed_Particle") is not None
-        if self.boundaries and DEM_software != "lammps":
-            raise ValueError("Walls and fixed particles are only read from LAMMPS data for now.")
+        if walls_path is not None and DEM_software != "lammps":
+            raise ValueError("Wall contacts are only read from LAMMPS data for now (MFiX: use a rough base of fixed particles).")
         # contacts matched to the grid points by the particle centre or by any point of the branch
         if contact_search is None:
             contact_search = "branch" if self.boundaries else "centre"
