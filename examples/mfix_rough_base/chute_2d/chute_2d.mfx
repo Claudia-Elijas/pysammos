@@ -1,0 +1,138 @@
+#! MFiX-DEM 2D inclined chute flow over a rough base of fixed particles
+#! Test case for coarse-graining up to the boundary with Pysammos.
+#! Base: last DEM phase (3), kept fixed by usr1_des.f. 36 base, 783 flowing particles.
+  description = 'Pysammos boundary CG test: 2D chute over rough base'
+  run_name    = 'chute_2d'
+  units       = 'SI'
+  run_type    = 'new'
+  tstop       = 3.0
+  dt          = 1.0e-3
+  dt_max      = 1.0e-3
+  res_dt      = 1.0
+  chk_batchq_end = .False.
+  enable_dmp_log = .False.
+  call_usr    = .True.
+  des_usr_var_size = 1
+  energy_eq   = .False.
+  species_eq(0) = .False.
+  momentum_x_eq(0) = .False.
+  momentum_y_eq(0) = .False.
+  momentum_z_eq(0) = .False.
+  gravity_x = 3.5155895850
+  gravity_y = -9.1584239839
+  gravity_z = 0.0
+
+  coordinates = 'CARTESIAN'
+  x_min = 0.0
+  x_max = 0.04
+  y_min = 0.0
+  y_max = 0.06
+  z_min = 0.0
+  z_max = 0.0012
+  imax = 13
+  jmax = 20
+  kmax = 1
+  no_k = .True.
+  cyclic_x = .True.
+  cyclic_z = .False.
+
+  ro_g0 = 0.0
+  mu_g0 = 1.8e-5
+
+  mmax = 3
+
+  solids_model(1) = 'DEM'
+  d_p0(1)         = 0.001
+  ro_s0(1)        = 2500.0
+  nmax_s(1)       = 0
+  species_eq(1)   = .False.
+
+  solids_model(2) = 'DEM'
+  d_p0(2)         = 0.0012
+  ro_s0(2)        = 2500.0
+  nmax_s(2)       = 0
+  species_eq(2)   = .False.
+
+  solids_model(3) = 'DEM'
+  d_p0(3)         = 0.0011
+  ro_s0(3)        = 2500.0
+  nmax_s(3)       = 0
+  species_eq(3)   = .False.
+
+  ic_x_w(1) = 0.0
+  ic_x_e(1) = 0.04
+  ic_y_s(1) = 0.0
+  ic_y_n(1) = 0.06
+  ic_z_b(1) = 0.0
+  ic_z_t(1) = 0.0012
+  ic_ep_g(1) = 1.0
+  ic_p_g(1) = 0.0
+  ic_u_g(1) = 0.0
+  ic_v_g(1) = 0.0
+  ic_w_g(1) = 0.0
+  ic_ep_s(1,1) = 0.0
+  ic_u_s(1,1) = 0.0
+  ic_v_s(1,1) = 0.0
+  ic_w_s(1,1) = 0.0
+  ic_ep_s(1,2) = 0.0
+  ic_u_s(1,2) = 0.0
+  ic_v_s(1,2) = 0.0
+  ic_w_s(1,2) = 0.0
+  ic_ep_s(1,3) = 0.0
+  ic_u_s(1,3) = 0.0
+  ic_v_s(1,3) = 0.0
+  ic_w_s(1,3) = 0.0
+
+  particles = 819
+  gener_part_config = .False.
+  des_coll_model = 'LSD'
+  des_intg_method = 'EULER'
+  kn   = 256.8
+  kn_w = 256.8
+  kt_fac   = @(2.0/7.0)
+  kt_w_fac = @(2.0/7.0)
+  des_etat_fac   = 0.5
+  des_etat_w_fac = 0.5
+  des_en_input(1:6) = 6*0.7
+  des_en_wall_input(1:3) = 3*0.7
+  mew   = 0.5
+  mew_w = 0.5
+  des_neighbor_search = 4
+  neighbor_search_n = 25
+  nfactor = 0
+
+  write_vtk_files = .True.
+  time_dependent_filename = .True.
+
+  vtk_filebase(1) = 'DES'
+  vtk_x_w(1) = 0.0
+  vtk_x_e(1) = 0.04
+  vtk_y_s(1) = 0.0
+  vtk_y_n(1) = 0.06
+  vtk_z_b(1) = 0.0
+  vtk_z_t(1) = 0.0012
+  vtk_data(1) = 'P'
+  vtk_dt(1) = 0.02
+  vtk_part_diameter(1) = .True.
+  vtk_part_vel(1) = .True.
+  vtk_part_density(1) = .True.
+  vtk_part_mass(1) = .True.
+  vtk_part_volume(1) = .True.
+  vtk_part_id(1) = .True.
+  vtk_part_phase_id(1) = .True.
+  vtk_part_coll_force(1) = .True.
+  vtk_part_usr_var(1,1) = .True.
+
+  vtk_filebase(2) = 'FC'
+  vtk_x_w(2) = 0.0
+  vtk_x_e(2) = 0.04
+  vtk_y_s(2) = 0.0
+  vtk_y_n(2) = 0.06
+  vtk_z_b(2) = 0.0
+  vtk_z_t(2) = 0.0012
+  vtk_data(2) = 'F'
+  vtk_dt(2) = 0.02
+
+  spx_dt(1:11) = 11*100.0
+  nlog = 1000
+  group_resid = .True.
