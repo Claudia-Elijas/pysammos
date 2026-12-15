@@ -56,5 +56,9 @@ In this folder you will find the following example simulations
     - 3D
     - granular assembly 
     - no fluid
-
-
+7. MFiX rough base (`mfix_rough_base/`, coarse-graining up to the boundary)
+    - 2D and 3D
+    - spherical particles
+    - chute flow over a rough base of fixed particles
+    - no fluid
+    - verification scripts (mass, momentum, base force, momentum balance)

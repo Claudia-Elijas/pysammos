@@ -42,7 +42,10 @@ def dispatch_read(dem_software, DEM_keymap, particle_path, contacts_path, time_o
             Mass_string=DEM_keymap["Particle_Mass"],
             Radius_string=DEM_keymap["Particle_Radius"],
             Coordination_Number_string=DEM_keymap["Coordination_Number"])
-        
+        Fixed = mfix_point_data.fixed_particles(PD,
+            Global_ID_string=DEM_keymap["Global_ID"],
+            Fixed_string=DEM_keymap.get("Fixed_Particle"))
+
         print("  Particle data loaded") 
         # Load contact data ===========================================================
         CD = mfix_file_read.reader("vtp", contacts_path + f"{time_of_timestep:0{t_pad}d}.vtp")  
@@ -51,7 +54,6 @@ def dispatch_read(dem_software, DEM_keymap, particle_path, contacts_path, time_o
             Particle_j_string=DEM_keymap["Particle_j_ID"],
             Force_ij_string=DEM_keymap["Force_ij"],
             Contact_ij_string=DEM_keymap["Contact_ij"])
-        Fixed = None # fixed particles are only read from LAMMPS data
 
     elif dem_software == "lammps":
 
@@ -134,6 +136,11 @@ def dispatch_read_t0(DEM_software, DEM_keymap, particle_path, time_steps, t_pad)
         Density_t0 = mfix_utils.get_point_data_variable(DEM_keymap["Particle_Density"], poly_out_t0)
         Mass_t0 = mfix_utils.get_point_data_variable(DEM_keymap["Particle_Mass"], poly_out_t0)
         GlobalID_t0 = mfix_utils.get_point_data_variable(DEM_keymap["Global_ID"], poly_out_t0)
+        # fixed particles are part of the boundaries: their sizes and densities are left out
+        if DEM_keymap.get("Fixed_Particle") is not None:
+            flowing = mfix_utils.get_point_data_variable(DEM_keymap["Fixed_Particle"], poly_out_t0) == 0
+            Diameter_t0, Density_t0, GlobalID_t0 = Diameter_t0[flowing], Density_t0[flowing], GlobalID_t0[flowing]
+            Mass_t0 = None if Mass_t0 is None else Mass_t0[flowing]
 
     elif DEM_software == "lammps":
         # READ TIME STEP 0

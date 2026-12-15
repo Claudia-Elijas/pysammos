@@ -157,6 +157,38 @@ def particles(InputConnection:vtk.vtkAlgorithmOutput,
     return Position_sorted, Global_ID_sorted, Velocity_sorted, Diameter_sorted, Density_sorted, Volume_sorted, Mass_sorted, Coordination_Number_sorted, Bounds_t
     
 
+def fixed_particles(InputConnection:vtk.vtkAlgorithmOutput,
+                    Global_ID_string:Optional[str]="Particle_ID",
+                    Fixed_string:Optional[str]=None) -> Optional[np.ndarray]:
+    """
+    Flags the fixed particles (e.g. a rough base), sorted by global ID as in :func:`particles`.
+
+    MFiX has no fixed particles of its own: they are particles kept in place by a user routine
+    (e.g. ``usr1_des.f`` setting the force, velocity and angular velocity of one solids phase to
+    zero), which also sets a user variable to 1 for them, written to the particle VTK files with
+    ``vtk_part_usr_var`` (e.g. the point data array ``User_Defined_Var_1``).
+
+    Inputs
+    ------
+    InputConnection : vtk.vtkAlgorithmOutput
+        The VTK reader of the particle file.
+    Global_ID_string : str, optional
+        Name of the point data array of the global IDs of the particles.
+    Fixed_string : str or None, optional
+        Name of the point data array that is non-zero for the fixed particles. None if there are no fixed particles.
+
+    Outputs
+    -------
+    np.ndarray or None, shape (N,)
+        True for the fixed particles, sorted by global ID; None if ``Fixed_string`` is None.
+    """
+    if Fixed_string is None:
+        return None
+    poly_output = InputConnection.GetOutput()
+    sorted_idx = np.argsort(get_point_data_variable(Global_ID_string, poly_output))
+    return get_point_data_variable(Fixed_string, poly_output)[sorted_idx] != 0
+
+
 def contacts(InputConnection:vtk.vtkAlgorithmOutput,    
                 Particle_i_string:Optional[str]="Particle_ID_1", 
                 Particle_j_string:Optional[str]="Particle_ID_2", 

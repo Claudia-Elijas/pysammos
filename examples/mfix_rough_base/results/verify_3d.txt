@@ -1,0 +1,11 @@
+3d: c = 1.500 mm (w = 0.750 mm, d32 = 1.000 mm), grid (40, 73, 40), h = c/6, mode Monodisperse
+Exact identities, worst over the steps (relative):
+  I1: 1.75e-03
+  I2: 1.75e-03
+  I3: 2.15e-03
+  I4: 4.63e-02
+  I5: 8.87e-03
+Steady flow, time-averaged:
+  P1 max |total flux - integral of (t - rho g)| / max normal stress: x 0.024  y 0.039
+  P2 base force / (K M g): CG (0.996, 0.983); force chain (0.998, 0.985)
+  P3 -sigma_xy/sigma_yy in the bulk: 0.449 +- 0.001  (tan theta = 0.445)
